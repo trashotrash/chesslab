@@ -269,15 +269,15 @@ async function applyPlayedMove(moveInput: { from: Square; to: Square; promotion?
   if (mode.value === 'coach' && beforeEvaluation) {
     try {
       const afterEvaluation = await analyzer.evaluatePosition(game.value.fen())
-      moveAnnotations.value.push(classifyMove(move, pieceType, beforeEvaluation, afterEvaluation))
+      moveAnnotations.value[game.value.history().length - 1] = classifyMove(move, pieceType, beforeEvaluation, afterEvaluation)
       coachBaseline.value = afterEvaluation
       analysisError.value = ''
     } catch (error) {
       analysisError.value = error instanceof Error ? error.message : 'Move analysis failed.'
       coachBaseline.value = null
     }
-    analysisBusy.value = false
   }
+  if (mode.value === 'coach') analysisBusy.value = false
 
   refreshBoard()
 }
@@ -461,6 +461,9 @@ const evaluationText = computed(() => {
   const score = whiteEvaluation.value / 100
   return score > 0 ? `+ ${score.toFixed(1)}` : score.toFixed(1)
 })
+const displayedLastMove = computed(() => analysisOpen.value && currentReview.value
+  ? { from: currentReview.value.from, to: currentReview.value.to }
+  : lastMove.value)
 
 function symbolFor(square: BoardSquare) {
   if (!square.piece) return ''
@@ -502,6 +505,12 @@ onBeforeUnmount(() => { engine.destroy(); analyzer.destroy() })
         <div class="local-tag"><span></span> PRIVATE · LOCAL PLAY</div>
       </div>
 
+      <div class="mode-switch" role="group" aria-label="Game mode">
+        <button :class="{ active: mode === 'play' }" :disabled="engineThinking || analysisBusy || analysisOpen" @click="setMode('play')">Play</button>
+        <button :class="{ active: mode === 'coach' }" :disabled="engineThinking || analysisBusy || analysisOpen" @click="setMode('coach')">Coach</button>
+        <span>{{ mode === 'play' ? 'Review your game when it ends.' : 'Get move feedback as you play.' }}</span>
+      </div>
+
       <div class="game-layout">
         <section class="board-panel" aria-label="Chess game">
           <div class="player-row opponent-row">
@@ -517,7 +526,11 @@ onBeforeUnmount(() => { engine.destroy(); analyzer.destroy() })
             <span class="player-rating">ENGINE</span>
           </div>
 
-          <div class="board-frame">
+          <div class="board-with-eval">
+            <div v-if="analysisOpen && evalBarVisible" class="eval-bar" aria-label="Evaluation bar">
+              <div class="eval-bar-white" :style="{ height: `${whiteEvalPercent}%` }"></div>
+            </div>
+            <div class="board-frame">
             <div class="chessboard" role="group" aria-label="Chessboard. You play white.">
               <button
                 v-for="square in boardSquares"
@@ -526,11 +539,11 @@ onBeforeUnmount(() => { engine.destroy(); analyzer.destroy() })
                 :class="[
                   square.light ? 'light-square' : 'dark-square',
                   { selected: selectedSquare === square.name },
-                  { 'last-move': lastMove && (lastMove.from === square.name || lastMove.to === square.name) },
+                  { 'last-move': displayedLastMove && (displayedLastMove.from === square.name || displayedLastMove.to === square.name) },
                   { 'legal-target': legalTargets.includes(square.name) },
                 ]"
                 :aria-label="`${square.name}${square.piece ? `, ${square.piece.color === 'w' ? 'white' : 'black'} ${square.piece.type}` : ''}`"
-                :disabled="!engineReady || engineThinking || gameOver"
+                :disabled="!engineReady || engineThinking || analysisBusy || analysisOpen || gameOver"
                 @click="handleSquareClick(square.name)"
               >
                 <span v-if="square.name.startsWith('a')" class="rank-coordinate">{{ square.name[1] }}</span>
@@ -563,6 +576,7 @@ onBeforeUnmount(() => { engine.destroy(); analyzer.destroy() })
               <strong>Engine unavailable</strong>
               <span>{{ engineError }}</span>
               <span class="overlay-hint">Run npm install to download the engine files.</span>
+            </div>
             </div>
           </div>
 
@@ -627,8 +641,14 @@ onBeforeUnmount(() => { engine.destroy(); analyzer.destroy() })
             <div v-if="moveRows.length" class="move-list">
               <div v-for="row in moveRows" :key="row.number" class="move-row">
                 <span class="move-number">{{ row.number }}.</span>
-                <span class="move-san">{{ row.white }}</span>
-                <span class="move-san black-san">{{ row.black || '…' }}</span>
+                <span class="move-cell">
+                  <span class="move-san">{{ row.white }}</span>
+                  <span v-if="row.whiteAnalysis" class="move-quality" :class="`quality-${row.whiteAnalysis.quality.toLowerCase()}`">{{ row.whiteAnalysis.quality }}</span>
+                </span>
+                <span class="move-cell">
+                  <span class="move-san black-san">{{ row.black || '…' }}</span>
+                  <span v-if="row.blackAnalysis" class="move-quality" :class="`quality-${row.blackAnalysis.quality.toLowerCase()}`">{{ row.blackAnalysis.quality }}</span>
+                </span>
               </div>
             </div>
             <div v-else class="empty-history">
@@ -637,7 +657,47 @@ onBeforeUnmount(() => { engine.destroy(); analyzer.destroy() })
             </div>
           </section>
 
-          <button class="new-game-button" :disabled="engineThinking || !engineReady" @click="startNewGame">
+          <button v-if="gameOver && moveRows.length && !analysisOpen" class="analyse-game-button" :disabled="analysisRunning || analysisBusy" @click="analyzeGame">
+            <span>✦</span> Analyse game
+          </button>
+
+          <section v-if="analysisOpen" class="analysis-card">
+            <div class="section-heading">
+              <div>
+                <p class="eyebrow">GAME REVIEW</p>
+                <h3>Move analysis</h3>
+              </div>
+              <button class="text-button" @click="closeAnalysis">Close</button>
+            </div>
+            <div v-if="analysisRunning" class="analysis-progress">
+              <div class="progress-track"><span :style="{ width: `${analysisProgress}%` }"></span></div>
+              <span>Analysing moves… {{ analysisProgress }}%</span>
+            </div>
+            <p v-if="analysisError" class="analysis-error">{{ analysisError }}</p>
+            <template v-if="currentReview">
+              <div class="review-result">
+                <span class="move-quality large-quality" :class="`quality-${currentReview.quality.toLowerCase()}`">{{ currentReview.quality }}</span>
+                <strong>{{ currentReview.san }}</strong>
+                <span class="centipawn-loss">{{ currentReview.centipawnLoss }} cp loss</span>
+              </div>
+              <p class="best-move-note">Engine's top move: <strong>{{ currentReview.bestMove ?? 'No legal move' }}</strong></p>
+              <div class="evaluation-row">
+                <span>Position evaluation</span>
+                <strong>{{ evaluationText }}</strong>
+              </div>
+              <button class="toggle-eval-button" @click="evalBarVisible = !evalBarVisible">
+                {{ evalBarVisible ? 'Hide evaluation bar' : 'Show evaluation bar' }}
+              </button>
+              <div class="analysis-navigation">
+                <button :disabled="analysisCursor === 0" @click="setReviewMove(analysisCursor - 1)">← Previous</button>
+                <span>{{ analysisCursor + 1 }} / {{ analysisMoves.length }}</span>
+                <button :disabled="analysisCursor >= analysisMoves.length - 1" @click="setReviewMove(analysisCursor + 1)">Next →</button>
+              </div>
+            </template>
+            <p v-else-if="!analysisRunning && !analysisError" class="setting-note">Preparing game review…</p>
+          </section>
+
+          <button class="new-game-button" :disabled="engineThinking || analysisBusy || !engineReady" @click="startNewGame">
             <span>↻</span> New game
           </button>
           <p class="panel-footnote">No accounts. No tracking. Just chess.</p>
