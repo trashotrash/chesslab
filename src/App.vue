@@ -221,6 +221,19 @@ function refreshBoard() {
   revision.value += 1
 }
 
+function qualitySymbol(quality: MoveQuality): string {
+  const symbols: Record<MoveQuality, string> = {
+    Brilliant: '!!',
+    Best: '!',
+    Excellent: '!',
+    Good: '✓',
+    Inaccuracy: '?!',
+    Mistake: '?',
+    Blunder: '??',
+  }
+  return symbols[quality]
+}
+
 function classifyMove(
   move: { from: Square; to: Square; promotion?: string; captured?: string },
   pieceType: string,
@@ -654,11 +667,11 @@ onBeforeUnmount(() => { engine.destroy(); analyzer.destroy() })
                 <span class="move-number">{{ row.number }}.</span>
                 <span class="move-cell">
                   <span class="move-san">{{ row.white }}</span>
-                  <span v-if="row.whiteAnalysis" class="move-quality" :class="`quality-${row.whiteAnalysis.quality.toLowerCase()}`">{{ row.whiteAnalysis.quality }}</span>
+                  <span v-if="row.whiteAnalysis" class="move-quality" :class="`quality-${row.whiteAnalysis.quality.toLowerCase()}`">{{ qualitySymbol(row.whiteAnalysis.quality) }} {{ row.whiteAnalysis.quality }}</span>
                 </span>
                 <span class="move-cell">
                   <span class="move-san black-san">{{ row.black || '…' }}</span>
-                  <span v-if="row.blackAnalysis" class="move-quality" :class="`quality-${row.blackAnalysis.quality.toLowerCase()}`">{{ row.blackAnalysis.quality }}</span>
+                  <span v-if="row.blackAnalysis" class="move-quality" :class="`quality-${row.blackAnalysis.quality.toLowerCase()}`">{{ qualitySymbol(row.blackAnalysis.quality) }} {{ row.blackAnalysis.quality }}</span>
                 </span>
               </div>
             </div>
@@ -687,7 +700,7 @@ onBeforeUnmount(() => { engine.destroy(); analyzer.destroy() })
             <p v-if="analysisError" class="analysis-error">{{ analysisError }}</p>
             <template v-if="currentReview">
               <div class="review-result">
-                <span class="move-quality large-quality" :class="`quality-${currentReview.quality.toLowerCase()}`">{{ currentReview.quality }}</span>
+                <span class="move-quality large-quality" :class="`quality-${currentReview.quality.toLowerCase()}`">{{ qualitySymbol(currentReview.quality) }} {{ currentReview.quality }}</span>
                 <strong>{{ currentReview.san }}</strong>
                 <span class="centipawn-loss">{{ currentReview.centipawnLoss }} cp loss</span>
               </div>
