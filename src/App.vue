@@ -44,6 +44,42 @@ const boardSquares = computed<BoardSquare[]>(() => {
   return squares
 })
 
+const pieceValues: Record<string, number> = { p: 1, n: 3, b: 3, r: 5, q: 9, k: 0 }
+const materialAdvantage = computed(() => {
+  void revision.value
+  let white = 0
+  let black = 0
+  for (const row of game.value.board()) {
+    for (const piece of row) {
+      if (!piece) continue
+      const value = pieceValues[piece.type]
+      if (piece.color === 'w') white += value
+      else black += value
+    }
+  }
+
+  const whiteCaptured: string[] = []
+  const blackCaptured: string[] = []
+  for (const move of game.value.history({ verbose: true })) {
+    if (!move.captured) continue
+    const symbol = pieceSymbols[`${move.color === 'w' ? 'b' : 'w'}${move.captured}`]
+    ;(move.color === 'w' ? whiteCaptured : blackCaptured).push(symbol)
+  }
+  const byValue = (a: string, b: string) => {
+    const valueOf = (symbol: string) => Object.entries(pieceSymbols).find(([, glyph]) => glyph === symbol)?.[0].slice(1) ?? 'p'
+    return (pieceValues[valueOf(b)] ?? 0) - (pieceValues[valueOf(a)] ?? 0)
+  }
+  whiteCaptured.sort(byValue)
+  blackCaptured.sort(byValue)
+  const difference = white - black
+  return {
+    white: difference > 0 ? difference : 0,
+    black: difference < 0 ? -difference : 0,
+    whiteCaptured,
+    blackCaptured,
+  }
+})
+
 const moveRows = computed(() => {
   void revision.value
   const history = game.value.history({ verbose: true })
@@ -203,6 +239,10 @@ onBeforeUnmount(() => engine.destroy())
               <strong>Stockfish</strong>
               <span>Computer opponent</span>
             </div>
+            <div v-if="materialAdvantage.black > 0" class="material-advantage" aria-label="Stockfish material advantage">
+              <span v-for="(piece, index) in materialAdvantage.blackCaptured" :key="`black-captured-${index}`" class="captured-piece">{{ piece }}</span>
+              <strong>+{{ materialAdvantage.black }}</strong>
+            </div>
             <span class="player-rating">ENGINE</span>
           </div>
 
@@ -247,6 +287,10 @@ onBeforeUnmount(() => engine.destroy())
             <div class="player-info">
               <strong>You</strong>
               <span>Playing as white</span>
+            </div>
+            <div v-if="materialAdvantage.white > 0" class="material-advantage" aria-label="Your material advantage">
+              <span v-for="(piece, index) in materialAdvantage.whiteCaptured" :key="`white-captured-${index}`" class="captured-piece">{{ piece }}</span>
+              <strong>+{{ materialAdvantage.white }}</strong>
             </div>
             <span class="player-rating">YOU</span>
           </div>
