@@ -235,7 +235,7 @@ function classifyMove(
   const opponentCanTakeMovedPiece = after.bestMove?.slice(2, 4) === move.to
   let quality: MoveQuality
 
-  if (!isBestMove && centipawnLoss <= 15 && !move.captured && ['n', 'b', 'r', 'q'].includes(pieceType) && opponentCanTakeMovedPiece) {
+  if (isBestMove && centipawnLoss <= 15 && !move.captured && ['n', 'b', 'r', 'q'].includes(pieceType) && opponentCanTakeMovedPiece) {
     quality = 'Brilliant'
   } else if (centipawnLoss <= 10 && isBestMove) quality = 'Best'
   else if (centipawnLoss <= 25) quality = 'Excellent'
@@ -355,7 +355,7 @@ async function handleSquareClick(square: Square) {
 }
 
 async function startNewGame() {
-  if (engineThinking.value || analysisBusy.value) return
+  if (engineThinking.value || analysisBusy.value || analysisRunning.value) return
   game.value = new Chess()
   playSound('select')
   lastMove.value = null
@@ -381,9 +381,9 @@ async function startNewGame() {
 }
 
 async function setMode(nextMode: GameMode) {
-  if (mode.value === nextMode || engineThinking.value || analysisBusy.value || analysisOpen.value) return
+  if (mode.value === nextMode || engineThinking.value || analysisBusy.value || analysisOpen.value || analysisRunning.value) return
   mode.value = nextMode
-  moveAnnotations.value = []
+  if (nextMode === 'coach') moveAnnotations.value = []
   coachBaseline.value = null
   analysisError.value = ''
   if (nextMode === 'coach' && !gameOver.value) {
@@ -445,6 +445,7 @@ function setReviewMove(index: number) {
 }
 
 function closeAnalysis() {
+  if (analysisRunning.value) return
   analysisOpen.value = false
   reviewFen.value = null
   refreshBoard()
@@ -459,7 +460,7 @@ const whiteEvaluation = computed(() => {
 const whiteEvalPercent = computed(() => Math.max(5, Math.min(95, 50 + whiteEvaluation.value / 20)))
 const evaluationText = computed(() => {
   const score = whiteEvaluation.value / 100
-  return score > 0 ? `+ ${score.toFixed(1)}` : score.toFixed(1)
+  return score > 0 ? `+${score.toFixed(1)}` : score.toFixed(1)
 })
 const displayedLastMove = computed(() => analysisOpen.value && currentReview.value
   ? { from: currentReview.value.from, to: currentReview.value.to }
@@ -667,7 +668,7 @@ onBeforeUnmount(() => { engine.destroy(); analyzer.destroy() })
                 <p class="eyebrow">GAME REVIEW</p>
                 <h3>Move analysis</h3>
               </div>
-              <button class="text-button" @click="closeAnalysis">Close</button>
+              <button class="text-button" :disabled="analysisRunning" @click="closeAnalysis">Close</button>
             </div>
             <div v-if="analysisRunning" class="analysis-progress">
               <div class="progress-track"><span :style="{ width: `${analysisProgress}%` }"></span></div>
@@ -697,7 +698,7 @@ onBeforeUnmount(() => { engine.destroy(); analyzer.destroy() })
             <p v-else-if="!analysisRunning && !analysisError" class="setting-note">Preparing game review…</p>
           </section>
 
-          <button class="new-game-button" :disabled="engineThinking || analysisBusy || !engineReady" @click="startNewGame">
+          <button class="new-game-button" :disabled="engineThinking || analysisBusy || analysisRunning || !engineReady" @click="startNewGame">
             <span>↻</span> New game
           </button>
           <p class="panel-footnote">No accounts. No tracking. Just chess.</p>
