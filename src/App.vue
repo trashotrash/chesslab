@@ -213,7 +213,7 @@ const turnText = computed(() => {
 const statusTone = computed(() => {
   if (engineError.value) return 'error'
   if (gameOver.value) return 'finished'
-  if (engineThinking.value) return 'thinking'
+  if (engineThinking.value || analysisBusy.value) return 'thinking'
   return 'ready'
 })
 
@@ -622,10 +622,11 @@ onBeforeUnmount(() => { engine.destroy(); analyzer.destroy() })
           <section class="status-card">
             <div class="status-heading">
               <span class="status-dot" :class="statusTone"></span>
-              <span>{{ engineThinking ? 'ENGINE TURN' : gameOver ? 'GAME OVER' : 'GAME STATUS' }}</span>
+              <span>{{ analysisBusy ? 'MOVE ANALYSIS' : engineThinking ? 'ENGINE TURN' : gameOver ? 'GAME OVER' : 'GAME STATUS' }}</span>
             </div>
             <h2>{{ turnText }}</h2>
-            <p v-if="!gameOver && !engineThinking" class="status-subtitle">
+            <p v-if="analysisBusy" class="status-subtitle">Evaluating the position and grading the move.</p>
+            <p v-else-if="!gameOver && !engineThinking" class="status-subtitle">
               {{ game.isCheck() ? 'Check!' : 'Take your time. There is no clock.' }}
             </p>
             <p v-else-if="engineThinking" class="status-subtitle">Calculating the next move.</p>
