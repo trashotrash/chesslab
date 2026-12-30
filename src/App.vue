@@ -258,7 +258,7 @@ onBeforeUnmount(() => engine.destroy())
             </div>
             <h2>{{ turnText }}</h2>
             <p v-if="!gameOver && !engineThinking" class="status-subtitle">
-              {{ game.value?.isCheck?.() ? 'Check!' : 'Take your time. There is no clock.' }}
+              {{ game.isCheck() ? 'Check!' : 'Take your time. There is no clock.' }}
             </p>
             <p v-else-if="engineThinking" class="status-subtitle">Calculating the next move.</p>
             <p v-else class="status-subtitle">Start a new game whenever you're ready.</p>
