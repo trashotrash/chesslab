@@ -15,6 +15,7 @@ const engine = new StockfishEngine()
 const game = shallowRef(new Chess())
 const revision = ref(0)
 const selectedSquare = ref<Square | null>(null)
+const pendingPromotion = ref<{ from: Square; to: Square } | null>(null)
 const legalTargets = ref<Square[]>([])
 const lastMove = ref<{ from: Square; to: Square } | null>(null)
 const difficulty = ref(1200)
@@ -239,16 +240,32 @@ function playMoveSound(move: ReturnType<Chess['move']>) {
   }
 }
 
+function completePromotion(piece: 'q' | 'r' | 'b' | 'n') {
+  if (!pendingPromotion.value) return
+  const { from, to } = pendingPromotion.value
+  const move = game.value.move({ from, to, promotion: piece })
+  pendingPromotion.value = null
+  lastMove.value = { from: move.from, to: move.to }
+  clearSelection()
+  playMoveSound(move)
+  refreshBoard()
+  if (!game.value.isGameOver()) void playEngineMove()
+}
+
 function handleSquareClick(square: Square) {
-  if (!engineReady.value || engineThinking.value || gameOver.value || game.value.turn() !== 'w') return
+  if (!engineReady.value || engineThinking.value || gameOver.value || pendingPromotion.value || game.value.turn() !== 'w') return
 
   const piece = game.value.get(square)
 
   if (selectedSquare.value && legalTargets.value.includes(square)) {
+    const movingPiece = game.value.get(selectedSquare.value)
+    if (movingPiece?.type === 'p' && square[1] === '8') {
+      pendingPromotion.value = { from: selectedSquare.value, to: square }
+      return
+    }
     const move = game.value.move({
       from: selectedSquare.value,
       to: square,
-      promotion: 'q',
     })
     lastMove.value = { from: move.from, to: move.to }
     clearSelection()
@@ -356,6 +373,19 @@ onBeforeUnmount(() => engine.destroy())
                   :class="square.piece.color === 'w' ? 'white-piece' : 'black-piece'"
                 >{{ symbolFor(square) }}</span>
               </button>
+            </div>
+            <div v-if="pendingPromotion" class="promotion-overlay" role="dialog" aria-modal="true" aria-labelledby="promotion-title">
+              <div class="promotion-dialog">
+                <p id="promotion-title">Promote your pawn</p>
+                <span class="promotion-subtitle">Choose the piece you want.</span>
+                <div class="promotion-choices">
+                  <button v-for="choice in (['q', 'r', 'b', 'n'] as const)" :key="choice" class="promotion-choice" :aria-label="`Promote to ${choice === 'q' ? 'queen' : choice === 'r' ? 'rook' : choice === 'b' ? 'bishop' : 'knight'}`" @click="completePromotion(choice)">
+                    {{ pieceSymbols[`w${choice}`] }}
+                    <small>{{ choice === 'q' ? 'Queen' : choice === 'r' ? 'Rook' : choice === 'b' ? 'Bishop' : 'Knight' }}</small>
+                  </button>
+                </div>
+                <button class="promotion-cancel" @click="pendingPromotion = null; clearSelection()">Cancel</button>
+              </div>
             </div>
             <div v-if="!engineReady && !engineError" class="board-overlay">
               <span class="loader"></span>
