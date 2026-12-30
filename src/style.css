@@ -193,3 +193,25 @@ h1 { margin-bottom: 7px; font-family: Manrope, sans-serif; font-size: clamp(29px
   .moves-card, .new-game-button, .panel-footnote { grid-column: auto; }
   .footer { padding: 15px 16px; }
 }
+
+/* High-visibility move-quality marker anchored to the destination square. */
+.move-annotation-float {
+  position: absolute;
+  z-index: 4;
+  top: 2px;
+  right: 2px;
+  display: grid;
+  place-items: center;
+  min-width: 20px;
+  height: 20px;
+  padding: 0 4px;
+  border: 1px solid rgba(15, 20, 17, .45);
+  border-radius: 999px;
+  box-shadow: 0 2px 7px rgba(0, 0, 0, .42), 0 0 0 1px rgba(255, 255, 255, .18);
+  font-family: ui-sans-serif, system-ui, sans-serif;
+  font-size: clamp(9px, 1.8vw, 12px);
+  font-weight: 900;
+  line-height: 1;
+  letter-spacing: -.5px;
+  pointer-events: none;
+}
