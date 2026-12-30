@@ -293,6 +293,10 @@ function classifyMove(
     quality = 'Brilliant'
   } else if (beforePoints >= 0.6 && afterPoints < 0.5 && expectedPointsLost >= 0.1) {
     quality = 'Miss'
+  } else if (move.san.includes('+') && expectedPointsLost > 0.02 && expectedPointsLost <= 0.1 && !isBestMove) {
+    // A checking move that remains playable but is not engine-best can be
+    // tactically awkward to meet; this is a lightweight Tricky heuristic.
+    quality = 'Tricky'
   } else if (isBestMove && expectedPointsLost <= 0.005) {
     quality = 'Best'
   } else if (expectedPointsLost <= 0.02) {
