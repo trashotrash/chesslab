@@ -2,7 +2,7 @@ name: Build
 
 on:
   push:
-    branches: [main, feature/playable-chess]
+    branches: [main, feature/playable-chess, feature/chess-analysis-coach-mode]
   pull_request:
 
 jobs:

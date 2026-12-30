@@ -39,6 +39,50 @@ h1 { margin-bottom: 7px; font-family: Manrope, sans-serif; font-size: clamp(29px
 .local-tag { display: inline-flex; align-items: center; gap: 8px; margin-bottom: 5px; padding: 8px 11px; border: 1px solid var(--line); border-radius: 99px; color: #a9adb6; font-size: 9px; font-weight: 700; letter-spacing: 1.1px; white-space: nowrap; }
 
 .game-layout { display: grid; grid-template-columns: minmax(0, 1fr) 330px; gap: 24px; align-items: start; }
+.mode-switch { display: flex; align-items: center; gap: 5px; margin: 0 0 18px; padding: 5px; width: fit-content; max-width: 100%; border: 1px solid var(--line); border-radius: 11px; background: var(--surface); }
+.mode-switch button { padding: 8px 17px; border: 0; border-radius: 7px; background: transparent; color: #a0a5af; font-size: 11px; font-weight: 700; cursor: pointer; }
+.mode-switch button.active { background: #c4e6a3; color: #1b2618; }
+.mode-switch button:disabled { opacity: .5; cursor: not-allowed; }
+.mode-switch > span { padding: 0 10px 0 7px; color: #858b97; font-size: 10px; }
+.board-with-eval { display: grid; grid-template-columns: 15px minmax(0, 1fr); align-items: stretch; gap: 8px; width: 100%; max-width: 660px; margin: 0 auto; }
+.board-with-eval:not(:has(.eval-bar)) { display: block; }
+.eval-bar { position: relative; min-height: 0; overflow: hidden; border-radius: 4px; background: #303832; }
+.eval-bar-white { position: absolute; right: 0; bottom: 0; left: 0; background: #f0f0e9; transition: height .25s ease; }
+.move-cell { display: flex; align-items: center; flex-wrap: wrap; gap: 4px; min-width: 0; }
+.move-quality { display: inline-flex; align-items: center; padding: 2px 5px; border-radius: 4px; font-size: 8px; line-height: 1.2; font-weight: 800; white-space: nowrap; }
+.quality-book { background: rgba(115, 166, 207, .16); color: #a9d2f3; }
+.quality-great { background: rgba(37, 173, 151, .2); color: #65d9c2; }
+.quality-tricky { background: rgba(154, 132, 210, .2); color: #c4b1f3; }
+.quality-miss { background: rgba(213, 91, 91, .16); color: #e6a09b; }
+.quality-brilliant { background: rgba(37, 173, 151, .2); color: #65d9c2; }
+.quality-best { background: rgba(157, 189, 111, .18); color: #c4e6a3; }
+.quality-excellent { background: rgba(115, 166, 207, .18); color: #8fc5ee; }
+.quality-good { background: rgba(150, 158, 174, .16); color: #b6bfce; }
+.quality-inaccuracy { background: rgba(222, 187, 94, .18); color: #e7c56e; }
+.quality-mistake { background: rgba(222, 139, 77, .18); color: #e9a36e; }
+.quality-blunder { background: rgba(213, 91, 91, .2); color: #f18b86; }
+.analyse-game-button { display: flex; align-items: center; justify-content: center; gap: 9px; width: 100%; min-height: 47px; border: 1px solid rgba(196, 230, 163, .28); border-radius: 11px; background: #293a2b; color: #c4e6a3; font-size: 13px; font-weight: 700; cursor: pointer; }
+.analyse-game-button:hover:not(:disabled) { background: #354a36; }
+.analyse-game-button:disabled { opacity: .5; cursor: wait; }
+.analysis-card { padding: 18px; border: 1px solid rgba(196, 230, 163, .18); border-radius: 14px; background: var(--surface); }
+.text-button { padding: 5px 8px; border: 0; background: transparent; color: #9297a3; font-size: 10px; cursor: pointer; }
+.analysis-progress { display: flex; flex-direction: column; gap: 8px; margin: 15px 0; color: #9297a3; font-size: 10px; }
+.progress-track { height: 5px; overflow: hidden; border-radius: 9px; background: #303640; }
+.progress-track span { display: block; height: 100%; border-radius: inherit; background: var(--accent); transition: width .2s ease; }
+.analysis-error { margin: 12px 0; color: #e9a36e; font-size: 11px; line-height: 1.5; }
+.review-result { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; margin: 16px 0 10px; }
+.large-quality { padding: 5px 8px; font-size: 10px; }
+.review-result > strong { color: #e8e9e7; font-size: 15px; }
+.centipawn-loss { margin-left: auto; color: #9297a3; font-size: 10px; font-variant-numeric: tabular-nums; }
+.best-move-note { margin: 0 0 13px; color: #9297a3; font-size: 10px; }
+.best-move-note strong { color: #d7d9de; font-family: ui-monospace, monospace; }
+.evaluation-row { display: flex; justify-content: space-between; align-items: center; padding: 10px 0; border-top: 1px solid var(--line); color: #9297a3; font-size: 10px; }
+.evaluation-row strong { color: #c4e6a3; font-variant-numeric: tabular-nums; }
+.toggle-eval-button { width: 100%; padding: 8px; border: 1px solid var(--line); border-radius: 7px; background: #252a33; color: #c1c6cf; font-size: 10px; cursor: pointer; }
+.analysis-navigation { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-top: 12px; }
+.analysis-navigation button { padding: 7px 9px; border: 1px solid var(--line); border-radius: 7px; background: #292e38; color: #e0e2e4; font-size: 10px; cursor: pointer; }
+.analysis-navigation button:disabled { opacity: .35; cursor: not-allowed; }
+.analysis-navigation span { color: #9297a3; font-size: 10px; font-variant-numeric: tabular-nums; }
 .board-panel { min-width: 0; padding: 17px; border: 1px solid var(--line); border-radius: 16px; background: var(--surface); box-shadow: 0 18px 55px rgba(0, 0, 0, .16); }
 .player-row { display: flex; align-items: center; gap: 11px; min-height: 47px; }
 .opponent-row { margin-bottom: 14px; }
@@ -133,7 +177,7 @@ h1 { margin-bottom: 7px; font-family: Manrope, sans-serif; font-size: clamp(29px
   .board-panel { padding: 12px; }
   .side-panel { display: grid; grid-template-columns: 1fr 1fr; }
   .status-card, .settings-card, .moves-card { padding: 15px; }
-  .moves-card { grid-column: 1 / -1; }
+  .moves-card, .analysis-card, .analyse-game-button { grid-column: 1 / -1; }
   .new-game-button, .panel-footnote { grid-column: 1 / -1; }
   .move-list { max-height: 160px; }
 }
@@ -142,6 +186,8 @@ h1 { margin-bottom: 7px; font-family: Manrope, sans-serif; font-size: clamp(29px
   .topbar-meta { font-size: 10px; }
   .workspace { width: calc(100% - 20px); padding-top: 27px; }
   .intro { align-items: flex-start; flex-direction: column; gap: 14px; margin-bottom: 20px; }
+  .mode-switch { width: 100%; flex-wrap: wrap; }
+  .mode-switch > span { flex-basis: 100%; padding: 3px 8px 5px; }
   h1 { font-size: 30px; }
   .local-tag { margin: 0; }
   .board-panel { padding: 9px; border-radius: 12px; }
@@ -151,3 +197,39 @@ h1 { margin-bottom: 7px; font-family: Manrope, sans-serif; font-size: clamp(29px
   .moves-card, .new-game-button, .panel-footnote { grid-column: auto; }
   .footer { padding: 15px 16px; }
 }
+
+/* Prominent move-quality marker anchored to the destination square. */
+.chessboard .board-square .move-annotation-float {
+  position: absolute !important;
+  z-index: 10;
+  top: 3px;
+  right: 3px;
+  display: grid;
+  place-items: center;
+  width: 30px;
+  height: 30px;
+  padding: 0;
+  border: 1px solid rgba(255, 255, 255, .7);
+  border-radius: 50%;
+  box-shadow: 0 2px 8px rgba(0, 0, 0, .55), 0 0 0 1px rgba(18, 22, 18, .45);
+  color: #fff !important;
+  font-family: ui-sans-serif, system-ui, sans-serif;
+  font-size: 15px;
+  font-weight: 950;
+  line-height: 1;
+  letter-spacing: -.5px;
+  pointer-events: none;
+}
+
+/* Strong, colour-coded circular board badges; the symbol stays light for contrast. */
+.chessboard .board-square .move-annotation-float.quality-book { background: #397fb8; }
+.chessboard .board-square .move-annotation-float.quality-brilliant,
+.chessboard .board-square .move-annotation-float.quality-great { background: #168f7b; }
+.chessboard .board-square .move-annotation-float.quality-best { background: #719d3d; }
+.chessboard .board-square .move-annotation-float.quality-excellent { background: #397fb8; }
+.chessboard .board-square .move-annotation-float.quality-good { background: #687386; }
+.chessboard .board-square .move-annotation-float.quality-tricky { background: #8062b5; }
+.chessboard .board-square .move-annotation-float.quality-inaccuracy { background: #ad841b; }
+.chessboard .board-square .move-annotation-float.quality-mistake { background: #c56b27; }
+.chessboard .board-square .move-annotation-float.quality-blunder,
+.chessboard .board-square .move-annotation-float.quality-miss { background: #c94343; }
