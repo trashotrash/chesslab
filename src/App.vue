@@ -485,10 +485,19 @@ const evaluationText = computed(() => {
   const score = whiteEvaluation.value / 100
   return score > 0 ? `+${score.toFixed(1)}` : score.toFixed(1)
 })
-const displayedLastMove = computed(() => analysisOpen.value && currentReview.value
-  ? { from: currentReview.value.from, to: currentReview.value.to }
-  : lastMove.value)
+const displayedLastMove = computed(() => {
+  void revision.value
+  if (analysisOpen.value && currentReview.value) {
+    return { from: currentReview.value.from, to: currentReview.value.to }
+  }
+  // Read the destination from the actual chess history, not the UI's
+  // separate last-move state, so the board marker cannot get out of sync.
+  const history = game.value.history({ verbose: true })
+  const latest = history[history.length - 1]
+  return latest ? { from: latest.from, to: latest.to } : lastMove.value
+})
 const displayedMoveAnnotation = computed(() => {
+  void revision.value
   if (analysisOpen.value) return currentReview.value
   if (mode.value !== 'coach') return null
   return moveAnnotations.value[game.value.history().length - 1] ?? null
