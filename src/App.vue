@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
+import { computed, onBeforeUnmount, onMounted, ref, shallowRef } from 'vue'
 import { Chess, type Square } from 'chess.js'
 import { StockfishEngine, toChessMove } from './services/stockfish'
 
@@ -10,7 +10,9 @@ type BoardSquare = {
 }
 
 const engine = new StockfishEngine()
-const game = ref(new Chess())
+// Chess.js is a mutable class with internal state. Keep it raw to avoid Vue
+// recursively proxying its internals; `revision` drives board re-renders.
+const game = shallowRef(new Chess())
 const revision = ref(0)
 const selectedSquare = ref<Square | null>(null)
 const legalTargets = ref<Square[]>([])
