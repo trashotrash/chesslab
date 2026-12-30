@@ -631,6 +631,7 @@ onBeforeUnmount(() => { engine.destroy(); analyzer.destroy() })
             </p>
             <p v-else-if="engineThinking" class="status-subtitle">Calculating the next move.</p>
             <p v-else class="status-subtitle">Start a new game whenever you're ready.</p>
+            <p v-if="analysisError && !analysisOpen" class="analysis-error">{{ analysisError }}</p>
           </section>
 
           <section class="settings-card">
