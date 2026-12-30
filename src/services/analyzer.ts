@@ -93,8 +93,12 @@ export class StockfishAnalyzer {
       }, 15_000)
 
       this.pending = { resolve, reject, timeout }
+      // Analysis always uses Stockfish's strongest playing setting. The
+      // opponent Elo slider is never passed to this worker.
       this.worker!.postMessage('setoption name UCI_LimitStrength value false')
+      this.worker!.postMessage('setoption name Skill Level value 20')
       this.worker!.postMessage('setoption name MultiPV value 1')
+      this.worker!.postMessage('setoption name Hash value 128')
       this.worker!.postMessage('ucinewgame')
       this.worker!.postMessage(`position fen ${fen}`)
       this.worker!.postMessage(`go movetime ${moveTime}`)
