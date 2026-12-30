@@ -3,10 +3,11 @@ import { computed, onBeforeUnmount, onMounted, ref, shallowRef } from 'vue'
 import { Chess, type Square } from 'chess.js'
 import { StockfishEngine, toChessMove } from './services/stockfish'
 import { StockfishAnalyzer, type PositionEvaluation, toUci } from './services/analyzer'
+import { isBookMove } from './services/openingBook'
 
 type GameMode = 'play' | 'coach'
-type MoveQuality = 'Brilliant' | 'Best' | 'Excellent' | 'Good' | 'Inaccuracy' | 'Mistake' | 'Blunder'
-type MoveAnnotation = { quality: MoveQuality; centipawnLoss: number; bestMove: string | null; bestMoveSan: string | null; evaluationAfter: PositionEvaluation }
+type MoveQuality = 'Book' | 'Brilliant' | 'Great' | 'Best' | 'Excellent' | 'Good' | 'Inaccuracy' | 'Mistake' | 'Blunder' | 'Miss'
+type MoveAnnotation = { quality: MoveQuality; centipawnLoss: number; expectedPointsLost: number; bestMove: string | null; bestMoveSan: string | null; evaluationAfter: PositionEvaluation }
 type ReviewedMove = MoveAnnotation & { san: string; color: 'w' | 'b'; from: Square; to: Square; fen: string }
 
 type BoardSquare = {
@@ -223,27 +224,43 @@ function refreshBoard() {
 
 function qualitySymbol(quality: MoveQuality): string {
   const symbols: Record<MoveQuality, string> = {
+    Book: 'B',
     Brilliant: '!!',
+    Great: '!!',
     Best: '!',
     Excellent: '!',
     Good: '✓',
     Inaccuracy: '?!',
     Mistake: '?',
     Blunder: '??',
+    Miss: '?!',
   }
   return symbols[quality]
 }
 
+function expectedPoints(scoreCp: number, playerRating: number): number {
+  // A smooth, rating-sensitive approximation of expected game points.
+  // Stronger players are modelled as converting a given engine advantage more reliably.
+  const scale = 336 - ((Math.max(600, Math.min(2400, playerRating)) - 600) / 1800) * 216
+  const boundedScore = Math.max(-3000, Math.min(3000, scoreCp))
+  return 1 / (1 + Math.exp(-boundedScore / scale))
+}
+
 function classifyMove(
-  move: { from: Square; to: Square; promotion?: string; captured?: string },
+  move: { from: Square; to: Square; promotion?: string; captured?: string; san: string },
   pieceType: string,
   before: PositionEvaluation,
   after: PositionEvaluation,
   beforeFen: string,
+  sanHistory: string[],
+  playerRating: number,
 ): MoveAnnotation {
-  // UCI scores are relative to the side to move. Negating the post-move
-  // score puts both evaluations in the mover's perspective.
+  // UCI scores are side-to-move relative. Negate the post-move score to
+  // compare both positions from the perspective of the player who just moved.
   const centipawnLoss = Math.max(0, Math.round(before.scoreCp + after.scoreCp))
+  const beforePoints = expectedPoints(before.scoreCp, playerRating)
+  const afterPoints = expectedPoints(-after.scoreCp, playerRating)
+  const expectedPointsLost = Math.max(0, Math.min(1, beforePoints - afterPoints))
   const playedUci = toUci(move.from, move.to, move.promotion)
   const isBestMove = before.bestMove === playedUci
   let bestMoveSan: string | null = null
@@ -254,19 +271,43 @@ function classifyMove(
       bestMoveSan = before.bestMove
     }
   }
+
   const opponentCanTakeMovedPiece = after.bestMove?.slice(2, 4) === move.to
   let quality: MoveQuality
 
-  if (isBestMove && centipawnLoss <= 15 && !move.captured && ['n', 'b', 'r', 'q'].includes(pieceType) && opponentCanTakeMovedPiece) {
+  // Opening labels take precedence over engine-quality labels while the played
+  // move remains inside one of the recognised opening-book lines.
+  if (isBookMove(sanHistory)) {
+    quality = 'Book'
+  } else if (beforePoints < 0.45 && afterPoints >= 0.5) {
+    quality = 'Great'
+  } else if (
+    isBestMove &&
+    expectedPointsLost <= 0.02 &&
+    !move.captured &&
+    ['n', 'b', 'r', 'q'].includes(pieceType) &&
+    opponentCanTakeMovedPiece &&
+    beforePoints < 0.9 &&
+    afterPoints >= 0.45
+  ) {
     quality = 'Brilliant'
-  } else if (centipawnLoss <= 10 && isBestMove) quality = 'Best'
-  else if (centipawnLoss <= 25) quality = 'Excellent'
-  else if (centipawnLoss <= 50) quality = 'Good'
-  else if (centipawnLoss <= 100) quality = 'Inaccuracy'
-  else if (centipawnLoss <= 200) quality = 'Mistake'
-  else quality = 'Blunder'
+  } else if (beforePoints >= 0.6 && afterPoints < 0.5 && expectedPointsLost >= 0.1) {
+    quality = 'Miss'
+  } else if (isBestMove && expectedPointsLost <= 0.005) {
+    quality = 'Best'
+  } else if (expectedPointsLost <= 0.02) {
+    quality = 'Excellent'
+  } else if (expectedPointsLost <= 0.05) {
+    quality = 'Good'
+  } else if (expectedPointsLost <= 0.1) {
+    quality = 'Inaccuracy'
+  } else if (expectedPointsLost <= 0.2) {
+    quality = 'Mistake'
+  } else {
+    quality = 'Blunder'
+  }
 
-  return { quality, centipawnLoss, bestMove: before.bestMove, bestMoveSan, evaluationAfter: after }
+  return { quality, centipawnLoss, expectedPointsLost, bestMove: before.bestMove, bestMoveSan, evaluationAfter: after }
 }
 
 async function applyPlayedMove(moveInput: { from: Square; to: Square; promotion?: 'q' | 'r' | 'b' | 'n' }) {
@@ -291,7 +332,7 @@ async function applyPlayedMove(moveInput: { from: Square; to: Square; promotion?
   if (mode.value === 'coach' && beforeEvaluation) {
     try {
       const afterEvaluation = await analyzer.evaluatePosition(game.value.fen())
-      moveAnnotations.value[game.value.history().length - 1] = classifyMove(move, pieceType, beforeEvaluation, afterEvaluation, beforeFen)
+      moveAnnotations.value[game.value.history().length - 1] = classifyMove(move, pieceType, beforeEvaluation, afterEvaluation, beforeFen, game.value.history(), difficulty.value)
       coachBaseline.value = afterEvaluation
       analysisError.value = ''
     } catch (error) {
@@ -443,14 +484,14 @@ async function analyzeGame() {
       const pieceType = replay.get(item.from)?.type ?? 'p'
       const move = replay.move({ from: item.from, to: item.to, ...(item.promotion ? { promotion: item.promotion } : {}) })
       const after = await analyzer.evaluatePosition(replay.fen(), 350)
-      const annotation = classifyMove(move, pieceType, previous, after, beforeFen)
+      const annotation = classifyMove(move, pieceType, previous, after, beforeFen, replay.history(), difficulty.value)
       reviewed.push({ ...annotation, san: move.san, color: move.color, from: move.from, to: move.to, fen: replay.fen() })
       previous = after
       analysisMoves.value = [...reviewed]
       analysisProgress.value = Math.round(((index + 1) / history.length) * 100)
     }
 
-    moveAnnotations.value = reviewed.map(({ quality, centipawnLoss, bestMove, bestMoveSan, evaluationAfter }) => ({ quality, centipawnLoss, bestMove, bestMoveSan, evaluationAfter }))
+    moveAnnotations.value = reviewed.map(({ quality, centipawnLoss, expectedPointsLost, bestMove, bestMoveSan, evaluationAfter }) => ({ quality, centipawnLoss, expectedPointsLost, bestMove, bestMoveSan, evaluationAfter }))
     if (reviewed.length) setReviewMove(0)
   } catch (error) {
     analysisError.value = error instanceof Error ? error.message : 'Game analysis failed.'
@@ -725,7 +766,7 @@ onBeforeUnmount(() => { engine.destroy(); analyzer.destroy() })
               <div class="review-result">
                 <span class="move-quality large-quality" :class="`quality-${currentReview.quality.toLowerCase()}`">{{ qualitySymbol(currentReview.quality) }} {{ currentReview.quality }}</span>
                 <strong>{{ currentReview.san }}</strong>
-                <span class="centipawn-loss">{{ currentReview.centipawnLoss }} cp loss</span>
+                <span class="centipawn-loss">{{ (currentReview.expectedPointsLost * 100).toFixed(1) }} EP loss</span>
               </div>
               <p class="best-move-note">Engine's top move: <strong>{{ currentReview.bestMoveSan ?? currentReview.bestMove ?? 'No legal move' }}</strong></p>
               <div class="evaluation-row">
