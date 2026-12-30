@@ -239,9 +239,9 @@ onBeforeUnmount(() => engine.destroy())
               <strong>Stockfish</strong>
               <span>Computer opponent</span>
             </div>
-            <div v-if="materialAdvantage.black > 0" class="material-advantage" aria-label="Stockfish material advantage">
+            <div v-if="materialAdvantage.blackCaptured.length || materialAdvantage.black > 0" class="material-advantage" aria-label="Pieces captured by Stockfish and material advantage">
               <span v-for="(piece, index) in materialAdvantage.blackCaptured" :key="`black-captured-${index}`" class="captured-piece">{{ piece }}</span>
-              <strong>+{{ materialAdvantage.black }}</strong>
+              <strong v-if="materialAdvantage.black > 0">+{{ materialAdvantage.black }}</strong>
             </div>
             <span class="player-rating">ENGINE</span>
           </div>
@@ -288,9 +288,9 @@ onBeforeUnmount(() => engine.destroy())
               <strong>You</strong>
               <span>Playing as white</span>
             </div>
-            <div v-if="materialAdvantage.white > 0" class="material-advantage" aria-label="Your material advantage">
+            <div v-if="materialAdvantage.whiteCaptured.length || materialAdvantage.white > 0" class="material-advantage" aria-label="Pieces captured by you and material advantage">
               <span v-for="(piece, index) in materialAdvantage.whiteCaptured" :key="`white-captured-${index}`" class="captured-piece">{{ piece }}</span>
-              <strong>+{{ materialAdvantage.white }}</strong>
+              <strong v-if="materialAdvantage.white > 0">+{{ materialAdvantage.white }}</strong>
             </div>
             <span class="player-rating">YOU</span>
           </div>
