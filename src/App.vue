@@ -44,41 +44,107 @@ const boardSquares = computed<BoardSquare[]>(() => {
   return squares
 })
 
-const pieceValues: Record<string, number> = { p: 1, n: 3, b: 3, r: 5, q: 9, k: 0 }
+const pieceValues: Record<string, number> = { p: 1, n: 3, b: 3, r: 5, q: 9 }
 const materialAdvantage = computed(() => {
   void revision.value
-  let white = 0
-  let black = 0
-  for (const row of game.value.board()) {
-    for (const piece of row) {
-      if (!piece) continue
-      const value = pieceValues[piece.type]
-      if (piece.color === 'w') white += value
-      else black += value
+  let whiteCapturedValue = 0
+  let blackCapturedValue = 0
+  let whitePromotionBonus = 0
+  let blackPromotionBonus = 0
+  const whiteCaptured: string[] = []
+  const blackCaptured: string[] = []
+
+  for (const move of game.value.history({ verbose: true })) {
+    if (move.captured) {
+      const value = pieceValues[move.captured] ?? 0
+      const symbol = pieceSymbols[`${move.color === 'w' ? 'b' : 'w'}${move.captured}`]
+      if (move.color === 'w') {
+        whiteCapturedValue += value
+        whiteCaptured.push(symbol)
+      } else {
+        blackCapturedValue += value
+        blackCaptured.push(symbol)
+      }
+    }
+    // A promoted pawn adds the difference between the promoted piece and a pawn.
+    if (move.promotion) {
+      const bonus = (pieceValues[move.promotion] ?? 1) - 1
+      if (move.color === 'w') whitePromotionBonus += bonus
+      else blackPromotionBonus += bonus
     }
   }
 
-  const whiteCaptured: string[] = []
-  const blackCaptured: string[] = []
-  for (const move of game.value.history({ verbose: true })) {
-    if (!move.captured) continue
-    const symbol = pieceSymbols[`${move.color === 'w' ? 'b' : 'w'}${move.captured}`]
-    ;(move.color === 'w' ? whiteCaptured : blackCaptured).push(symbol)
-  }
   const byValue = (a: string, b: string) => {
     const valueOf = (symbol: string) => Object.entries(pieceSymbols).find(([, glyph]) => glyph === symbol)?.[0].slice(1) ?? 'p'
     return (pieceValues[valueOf(b)] ?? 0) - (pieceValues[valueOf(a)] ?? 0)
   }
   whiteCaptured.sort(byValue)
   blackCaptured.sort(byValue)
-  const difference = white - black
+
+  const difference = whiteCapturedValue - blackCapturedValue + whitePromotionBonus - blackPromotionBonus
   return {
-    white: difference > 0 ? difference : 0,
-    black: difference < 0 ? -difference : 0,
+    white: Math.max(0, difference),
+    black: Math.max(0, -difference),
     whiteCaptured,
     blackCaptured,
   }
 })
+
+type MoveSound = 'select' | 'move' | 'capture' | 'castle' | 'check' | 'promote' | 'gameEnd'
+let audioContext: AudioContext | null = null
+
+function playSound(kind: MoveSound) {
+  try {
+    const AudioContextClass = window.AudioContext || (window as typeof window & { webkitAudioContext?: typeof AudioContext }).webkitAudioContext
+    if (!AudioContextClass) return
+    audioContext ??= new AudioContextClass()
+    if (audioContext.state === 'suspended') void audioContext.resume()
+
+    const now = audioContext.currentTime
+    const patterns: Record<MoveSound, { frequency: number; duration: number; type: OscillatorType; gain: number; delay?: number }[]> = {
+      select: [{ frequency: 520, duration: 0.035, type: 'sine', gain: 0.035 }],
+      move: [{ frequency: 420, duration: 0.065, type: 'triangle', gain: 0.075 }],
+      capture: [
+        { frequency: 240, duration: 0.09, type: 'triangle', gain: 0.11 },
+        { frequency: 170, duration: 0.11, type: 'sine', gain: 0.07, delay: 0.045 },
+      ],
+      castle: [
+        { frequency: 390, duration: 0.07, type: 'triangle', gain: 0.075 },
+        { frequency: 520, duration: 0.09, type: 'triangle', gain: 0.07, delay: 0.07 },
+      ],
+      check: [
+        { frequency: 660, duration: 0.11, type: 'sine', gain: 0.09 },
+        { frequency: 880, duration: 0.15, type: 'sine', gain: 0.08, delay: 0.1 },
+      ],
+      promote: [
+        { frequency: 523, duration: 0.13, type: 'sine', gain: 0.075 },
+        { frequency: 659, duration: 0.13, type: 'sine', gain: 0.075, delay: 0.08 },
+        { frequency: 784, duration: 0.2, type: 'sine', gain: 0.08, delay: 0.16 },
+      ],
+      gameEnd: [
+        { frequency: 392, duration: 0.18, type: 'sine', gain: 0.075 },
+        { frequency: 330, duration: 0.24, type: 'sine', gain: 0.075, delay: 0.16 },
+      ],
+    }
+
+    for (const note of patterns[kind]) {
+      const oscillator = audioContext.createOscillator()
+      const gain = audioContext.createGain()
+      const begin = now + (note.delay ?? 0)
+      oscillator.type = note.type
+      oscillator.frequency.setValueAtTime(note.frequency, begin)
+      gain.gain.setValueAtTime(0.0001, begin)
+      gain.gain.exponentialRampToValueAtTime(note.gain, begin + 0.008)
+      gain.gain.exponentialRampToValueAtTime(0.0001, begin + note.duration)
+      oscillator.connect(gain)
+      gain.connect(audioContext.destination)
+      oscillator.start(begin)
+      oscillator.stop(begin + note.duration + 0.01)
+    }
+  } catch {
+    // Sound is optional; audio restrictions must never interrupt a chess move.
+  }
+}
 
 const moveRows = computed(() => {
   void revision.value
@@ -146,6 +212,7 @@ async function playEngineMove() {
       const move = game.value.move(toChessMove(uci))
       lastMove.value = { from: move.from, to: move.to }
       clearSelection()
+      playMoveSound(move)
       refreshBoard()
     }
   } catch (error) {
@@ -153,6 +220,22 @@ async function playEngineMove() {
   } finally {
     engineThinking.value = false
     refreshBoard()
+  }
+}
+
+function playMoveSound(move: ReturnType<Chess['move']>) {
+  if (game.value.isCheckmate() || game.value.isStalemate() || game.value.isDraw()) {
+    playSound('gameEnd')
+  } else if (game.value.isCheck()) {
+    playSound('check')
+  } else if (move.promotion) {
+    playSound('promote')
+  } else if (move.isKingsideCastle() || move.isQueensideCastle()) {
+    playSound('castle')
+  } else if (move.captured) {
+    playSound('capture')
+  } else {
+    playSound('move')
   }
 }
 
@@ -169,6 +252,7 @@ function handleSquareClick(square: Square) {
     })
     lastMove.value = { from: move.from, to: move.to }
     clearSelection()
+    playMoveSound(move)
     refreshBoard()
     if (!game.value.isGameOver()) void playEngineMove()
     return
@@ -177,6 +261,7 @@ function handleSquareClick(square: Square) {
   if (piece?.color === 'w') {
     selectedSquare.value = square
     legalTargets.value = game.value.moves({ square, verbose: true }).map((move) => move.to)
+    playSound('select')
   } else {
     clearSelection()
   }
@@ -185,6 +270,7 @@ function handleSquareClick(square: Square) {
 function startNewGame() {
   if (engineThinking.value) return
   game.value = new Chess()
+  playSound('select')
   lastMove.value = null
   clearSelection()
   engineError.value = ''
