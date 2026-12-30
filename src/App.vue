@@ -488,6 +488,11 @@ const evaluationText = computed(() => {
 const displayedLastMove = computed(() => analysisOpen.value && currentReview.value
   ? { from: currentReview.value.from, to: currentReview.value.to }
   : lastMove.value)
+const displayedMoveAnnotation = computed(() => {
+  if (analysisOpen.value) return currentReview.value
+  if (mode.value !== 'coach') return null
+  return moveAnnotations.value[game.value.history().length - 1] ?? null
+})
 
 function symbolFor(square: BoardSquare) {
   if (!square.piece) return ''
@@ -577,6 +582,13 @@ onBeforeUnmount(() => { engine.destroy(); analyzer.destroy() })
                   class="piece"
                   :class="square.piece.color === 'w' ? 'white-piece' : 'black-piece'"
                 >{{ symbolFor(square) }}</span>
+                <span
+                  v-if="displayedMoveAnnotation && displayedLastMove?.to === square.name"
+                  class="move-annotation-float"
+                  :class="`quality-${displayedMoveAnnotation.quality.toLowerCase()}`"
+                  :title="`${displayedMoveAnnotation.quality} move`"
+                  :aria-label="`${displayedMoveAnnotation.quality} move`"
+                >{{ qualitySymbol(displayedMoveAnnotation.quality) }}</span>
               </button>
             </div>
             <div v-if="pendingPromotion" class="promotion-overlay" role="dialog" aria-modal="true" aria-labelledby="promotion-title">
