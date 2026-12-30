@@ -2,6 +2,12 @@
 import { computed, onBeforeUnmount, onMounted, ref, shallowRef } from 'vue'
 import { Chess, type Square } from 'chess.js'
 import { StockfishEngine, toChessMove } from './services/stockfish'
+import { StockfishAnalyzer, type PositionEvaluation, toUci } from './services/analyzer'
+
+type GameMode = 'play' | 'coach'
+type MoveQuality = 'Brilliant' | 'Best' | 'Excellent' | 'Good' | 'Inaccuracy' | 'Mistake' | 'Blunder'
+type MoveAnnotation = { quality: MoveQuality; centipawnLoss: number; bestMove: string | null; evaluationAfter: PositionEvaluation }
+type ReviewedMove = MoveAnnotation & { san: string; color: 'w' | 'b'; from: Square; to: Square; fen: string }
 
 type BoardSquare = {
   name: Square
@@ -10,6 +16,19 @@ type BoardSquare = {
 }
 
 const engine = new StockfishEngine()
+const analyzer = new StockfishAnalyzer()
+const mode = ref<GameMode>('play')
+const analysisBusy = ref(false)
+const analysisOpen = ref(false)
+const analysisRunning = ref(false)
+const analysisProgress = ref(0)
+const analysisError = ref('')
+const analysisMoves = ref<ReviewedMove[]>([])
+const analysisCursor = ref(0)
+const reviewFen = ref<string | null>(null)
+const evalBarVisible = ref(true)
+const coachBaseline = shallowRef<PositionEvaluation | null>(null)
+const moveAnnotations = ref<MoveAnnotation[]>([])
 // Chess.js is a mutable class with internal state. Keep it raw to avoid Vue
 // recursively proxying its internals; `revision` drives board re-renders.
 const game = shallowRef(new Chess())
@@ -32,6 +51,7 @@ const pieceSymbols: Record<string, string> = {
 
 const boardSquares = computed<BoardSquare[]>(() => {
   void revision.value
+  const displayGame = analysisOpen.value && reviewFen.value ? new Chess(reviewFen.value) : game.value
   const squares: BoardSquare[] = []
   for (let rank = 8; rank >= 1; rank -= 1) {
     for (let file = 0; file < 8; file += 1) {
@@ -39,7 +59,7 @@ const boardSquares = computed<BoardSquare[]>(() => {
       squares.push({
         name,
         light: (file + rank - 1) % 2 === 1,
-        piece: game.value.get(name),
+        piece: displayGame.get(name),
       })
     }
   }
@@ -151,12 +171,14 @@ function playSound(kind: MoveSound) {
 const moveRows = computed(() => {
   void revision.value
   const history = game.value.history({ verbose: true })
-  const rows: { number: number; white: string; black: string }[] = []
+  const rows: { number: number; white: string; black: string; whiteAnalysis?: MoveAnnotation; blackAnalysis?: MoveAnnotation }[] = []
   for (let index = 0; index < history.length; index += 2) {
     rows.push({
       number: Math.floor(index / 2) + 1,
       white: history[index].san,
       black: history[index + 1]?.san ?? '',
+      whiteAnalysis: moveAnnotations.value[index],
+      blackAnalysis: moveAnnotations.value[index + 1],
     })
   }
   return rows
@@ -183,6 +205,7 @@ const turnText = computed(() => {
   if (engineError.value) return 'Engine unavailable'
   if (!engineReady.value) return 'Preparing your board'
   if (gameOver.value) return resultText.value
+  if (analysisBusy.value) return 'Analysing your move…'
   if (engineThinking.value) return 'Stockfish is thinking…'
   return game.value.turn() === 'w' ? 'Your move' : 'Stockfish to move'
 })
@@ -198,6 +221,67 @@ function refreshBoard() {
   revision.value += 1
 }
 
+function classifyMove(
+  move: { from: Square; to: Square; promotion?: string; captured?: string },
+  pieceType: string,
+  before: PositionEvaluation,
+  after: PositionEvaluation,
+): MoveAnnotation {
+  // UCI scores are relative to the side to move. Negating the post-move
+  // score puts both evaluations in the mover's perspective.
+  const centipawnLoss = Math.max(0, Math.round(before.scoreCp + after.scoreCp))
+  const playedUci = toUci(move.from, move.to, move.promotion)
+  const isBestMove = before.bestMove === playedUci
+  const opponentCanTakeMovedPiece = after.bestMove?.slice(2, 4) === move.to
+  let quality: MoveQuality
+
+  if (!isBestMove && centipawnLoss <= 15 && !move.captured && ['n', 'b', 'r', 'q'].includes(pieceType) && opponentCanTakeMovedPiece) {
+    quality = 'Brilliant'
+  } else if (centipawnLoss <= 10 && isBestMove) quality = 'Best'
+  else if (centipawnLoss <= 25) quality = 'Excellent'
+  else if (centipawnLoss <= 50) quality = 'Good'
+  else if (centipawnLoss <= 100) quality = 'Inaccuracy'
+  else if (centipawnLoss <= 200) quality = 'Mistake'
+  else quality = 'Blunder'
+
+  return { quality, centipawnLoss, bestMove: before.bestMove, evaluationAfter: after }
+}
+
+async function applyPlayedMove(moveInput: { from: Square; to: Square; promotion?: 'q' | 'r' | 'b' | 'n' }) {
+  const beforeFen = game.value.fen()
+  const pieceType = game.value.get(moveInput.from)?.type ?? 'p'
+  let beforeEvaluation: PositionEvaluation | null = null
+
+  if (mode.value === 'coach') {
+    analysisBusy.value = true
+    try {
+      beforeEvaluation = coachBaseline.value ?? await analyzer.evaluatePosition(beforeFen)
+    } catch (error) {
+      analysisError.value = error instanceof Error ? error.message : 'Move analysis failed.'
+    }
+  }
+
+  const move = game.value.move(moveInput)
+  lastMove.value = { from: move.from, to: move.to }
+  clearSelection()
+  playMoveSound(move)
+
+  if (mode.value === 'coach' && beforeEvaluation) {
+    try {
+      const afterEvaluation = await analyzer.evaluatePosition(game.value.fen())
+      moveAnnotations.value.push(classifyMove(move, pieceType, beforeEvaluation, afterEvaluation))
+      coachBaseline.value = afterEvaluation
+      analysisError.value = ''
+    } catch (error) {
+      analysisError.value = error instanceof Error ? error.message : 'Move analysis failed.'
+      coachBaseline.value = null
+    }
+    analysisBusy.value = false
+  }
+
+  refreshBoard()
+}
+
 function clearSelection() {
   selectedSquare.value = null
   legalTargets.value = []
@@ -210,17 +294,12 @@ async function playEngineMove() {
 
   try {
     const uci = await engine.getBestMove(game.value.fen(), difficulty.value)
-    if (uci && game.value.turn() === 'b') {
-      const move = game.value.move(toChessMove(uci))
-      lastMove.value = { from: move.from, to: move.to }
-      clearSelection()
-      playMoveSound(move)
-      refreshBoard()
-    }
+    if (uci && game.value.turn() === 'b') await applyPlayedMove(toChessMove(uci))
   } catch (error) {
     engineError.value = error instanceof Error ? error.message : 'The engine encountered an error.'
   } finally {
     engineThinking.value = false
+    analysisBusy.value = false
     refreshBoard()
   }
 }
@@ -241,20 +320,16 @@ function playMoveSound(move: ReturnType<Chess['move']>) {
   }
 }
 
-function completePromotion(piece: 'q' | 'r' | 'b' | 'n') {
+async function completePromotion(piece: 'q' | 'r' | 'b' | 'n') {
   if (!pendingPromotion.value) return
   const { from, to } = pendingPromotion.value
-  const move = game.value.move({ from, to, promotion: piece })
   pendingPromotion.value = null
-  lastMove.value = { from: move.from, to: move.to }
-  clearSelection()
-  playMoveSound(move)
-  refreshBoard()
+  await applyPlayedMove({ from, to, promotion: piece })
   if (!game.value.isGameOver()) void playEngineMove()
 }
 
-function handleSquareClick(square: Square) {
-  if (!engineReady.value || engineThinking.value || gameOver.value || pendingPromotion.value || game.value.turn() !== 'w') return
+async function handleSquareClick(square: Square) {
+  if (!engineReady.value || engineThinking.value || analysisBusy.value || analysisOpen.value || gameOver.value || pendingPromotion.value || game.value.turn() !== 'w') return
 
   const piece = game.value.get(square)
 
@@ -264,14 +339,8 @@ function handleSquareClick(square: Square) {
       pendingPromotion.value = { from: selectedSquare.value, to: square }
       return
     }
-    const move = game.value.move({
-      from: selectedSquare.value,
-      to: square,
-    })
-    lastMove.value = { from: move.from, to: move.to }
-    clearSelection()
-    playMoveSound(move)
-    refreshBoard()
+    const from = selectedSquare.value
+    await applyPlayedMove({ from, to: square })
     if (!game.value.isGameOver()) void playEngineMove()
     return
   }
@@ -285,15 +354,113 @@ function handleSquareClick(square: Square) {
   }
 }
 
-function startNewGame() {
-  if (engineThinking.value) return
+async function startNewGame() {
+  if (engineThinking.value || analysisBusy.value) return
   game.value = new Chess()
   playSound('select')
   lastMove.value = null
   clearSelection()
+  pendingPromotion.value = null
+  moveAnnotations.value = []
+  coachBaseline.value = null
+  analysisOpen.value = false
+  reviewFen.value = null
+  analysisError.value = ''
   engineError.value = ''
   refreshBoard()
+  if (mode.value === 'coach') {
+    analysisBusy.value = true
+    try {
+      coachBaseline.value = await analyzer.evaluatePosition(game.value.fen())
+    } catch (error) {
+      analysisError.value = error instanceof Error ? error.message : 'Could not prepare coach mode.'
+    } finally {
+      analysisBusy.value = false
+    }
+  }
 }
+
+async function setMode(nextMode: GameMode) {
+  if (mode.value === nextMode || engineThinking.value || analysisBusy.value || analysisOpen.value) return
+  mode.value = nextMode
+  moveAnnotations.value = []
+  coachBaseline.value = null
+  analysisError.value = ''
+  if (nextMode === 'coach' && !gameOver.value) {
+    analysisBusy.value = true
+    try {
+      coachBaseline.value = await analyzer.evaluatePosition(game.value.fen())
+    } catch (error) {
+      analysisError.value = error instanceof Error ? error.message : 'Could not prepare coach mode.'
+    } finally {
+      analysisBusy.value = false
+    }
+  }
+}
+
+async function analyzeGame() {
+  if (analysisRunning.value || !gameOver.value || game.value.history().length === 0) return
+  analysisOpen.value = true
+  analysisRunning.value = true
+  analysisError.value = ''
+  analysisMoves.value = []
+  analysisProgress.value = 0
+  reviewFen.value = new Chess().fen()
+  analysisCursor.value = 0
+  refreshBoard()
+
+  try {
+    const replay = new Chess()
+    let previous = await analyzer.evaluatePosition(replay.fen(), 500)
+    const history = game.value.history({ verbose: true })
+    const reviewed: ReviewedMove[] = []
+
+    for (let index = 0; index < history.length; index += 1) {
+      const item = history[index]
+      const pieceType = replay.get(item.from)?.type ?? 'p'
+      const move = replay.move({ from: item.from, to: item.to, ...(item.promotion ? { promotion: item.promotion } : {}) })
+      const after = await analyzer.evaluatePosition(replay.fen(), 350)
+      const annotation = classifyMove(move, pieceType, previous, after)
+      reviewed.push({ ...annotation, san: move.san, color: move.color, from: move.from, to: move.to, fen: replay.fen() })
+      previous = after
+      analysisMoves.value = [...reviewed]
+      analysisProgress.value = Math.round(((index + 1) / history.length) * 100)
+    }
+
+    moveAnnotations.value = reviewed.map(({ quality, centipawnLoss, bestMove, evaluationAfter }) => ({ quality, centipawnLoss, bestMove, evaluationAfter }))
+    if (reviewed.length) setReviewMove(0)
+  } catch (error) {
+    analysisError.value = error instanceof Error ? error.message : 'Game analysis failed.'
+  } finally {
+    analysisRunning.value = false
+    refreshBoard()
+  }
+}
+
+function setReviewMove(index: number) {
+  if (index < 0 || index >= analysisMoves.value.length) return
+  analysisCursor.value = index
+  reviewFen.value = analysisMoves.value[index].fen
+  refreshBoard()
+}
+
+function closeAnalysis() {
+  analysisOpen.value = false
+  reviewFen.value = null
+  refreshBoard()
+}
+
+const currentReview = computed(() => analysisMoves.value[analysisCursor.value] ?? null)
+const whiteEvaluation = computed(() => {
+  const move = currentReview.value
+  if (!move) return 0
+  return move.color === 'w' ? -move.evaluationAfter.scoreCp : move.evaluationAfter.scoreCp
+})
+const whiteEvalPercent = computed(() => Math.max(5, Math.min(95, 50 + whiteEvaluation.value / 20)))
+const evaluationText = computed(() => {
+  const score = whiteEvaluation.value / 100
+  return score > 0 ? `+ ${score.toFixed(1)}` : score.toFixed(1)
+})
 
 function symbolFor(square: BoardSquare) {
   if (!square.piece) return ''
@@ -309,7 +476,7 @@ onMounted(async () => {
   }
 })
 
-onBeforeUnmount(() => engine.destroy())
+onBeforeUnmount(() => { engine.destroy(); analyzer.destroy() })
 </script>
 
 <template>
