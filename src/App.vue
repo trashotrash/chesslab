@@ -6,7 +6,7 @@ import { StockfishAnalyzer, type PositionEvaluation, toUci } from './services/an
 
 type GameMode = 'play' | 'coach'
 type MoveQuality = 'Brilliant' | 'Best' | 'Excellent' | 'Good' | 'Inaccuracy' | 'Mistake' | 'Blunder'
-type MoveAnnotation = { quality: MoveQuality; centipawnLoss: number; bestMove: string | null; evaluationAfter: PositionEvaluation }
+type MoveAnnotation = { quality: MoveQuality; centipawnLoss: number; bestMove: string | null; bestMoveSan: string | null; evaluationAfter: PositionEvaluation }
 type ReviewedMove = MoveAnnotation & { san: string; color: 'w' | 'b'; from: Square; to: Square; fen: string }
 
 type BoardSquare = {
@@ -226,12 +226,21 @@ function classifyMove(
   pieceType: string,
   before: PositionEvaluation,
   after: PositionEvaluation,
+  beforeFen: string,
 ): MoveAnnotation {
   // UCI scores are relative to the side to move. Negating the post-move
   // score puts both evaluations in the mover's perspective.
   const centipawnLoss = Math.max(0, Math.round(before.scoreCp + after.scoreCp))
   const playedUci = toUci(move.from, move.to, move.promotion)
   const isBestMove = before.bestMove === playedUci
+  let bestMoveSan: string | null = null
+  if (before.bestMove) {
+    try {
+      bestMoveSan = new Chess(beforeFen).move(toChessMove(before.bestMove)).san
+    } catch {
+      bestMoveSan = before.bestMove
+    }
+  }
   const opponentCanTakeMovedPiece = after.bestMove?.slice(2, 4) === move.to
   let quality: MoveQuality
 
@@ -244,7 +253,7 @@ function classifyMove(
   else if (centipawnLoss <= 200) quality = 'Mistake'
   else quality = 'Blunder'
 
-  return { quality, centipawnLoss, bestMove: before.bestMove, evaluationAfter: after }
+  return { quality, centipawnLoss, bestMove: before.bestMove, bestMoveSan, evaluationAfter: after }
 }
 
 async function applyPlayedMove(moveInput: { from: Square; to: Square; promotion?: 'q' | 'r' | 'b' | 'n' }) {
@@ -269,7 +278,7 @@ async function applyPlayedMove(moveInput: { from: Square; to: Square; promotion?
   if (mode.value === 'coach' && beforeEvaluation) {
     try {
       const afterEvaluation = await analyzer.evaluatePosition(game.value.fen())
-      moveAnnotations.value[game.value.history().length - 1] = classifyMove(move, pieceType, beforeEvaluation, afterEvaluation)
+      moveAnnotations.value[game.value.history().length - 1] = classifyMove(move, pieceType, beforeEvaluation, afterEvaluation, beforeFen)
       coachBaseline.value = afterEvaluation
       analysisError.value = ''
     } catch (error) {
@@ -417,17 +426,18 @@ async function analyzeGame() {
 
     for (let index = 0; index < history.length; index += 1) {
       const item = history[index]
+      const beforeFen = replay.fen()
       const pieceType = replay.get(item.from)?.type ?? 'p'
       const move = replay.move({ from: item.from, to: item.to, ...(item.promotion ? { promotion: item.promotion } : {}) })
       const after = await analyzer.evaluatePosition(replay.fen(), 350)
-      const annotation = classifyMove(move, pieceType, previous, after)
+      const annotation = classifyMove(move, pieceType, previous, after, beforeFen)
       reviewed.push({ ...annotation, san: move.san, color: move.color, from: move.from, to: move.to, fen: replay.fen() })
       previous = after
       analysisMoves.value = [...reviewed]
       analysisProgress.value = Math.round(((index + 1) / history.length) * 100)
     }
 
-    moveAnnotations.value = reviewed.map(({ quality, centipawnLoss, bestMove, evaluationAfter }) => ({ quality, centipawnLoss, bestMove, evaluationAfter }))
+    moveAnnotations.value = reviewed.map(({ quality, centipawnLoss, bestMove, bestMoveSan, evaluationAfter }) => ({ quality, centipawnLoss, bestMove, bestMoveSan, evaluationAfter }))
     if (reviewed.length) setReviewMove(0)
   } catch (error) {
     analysisError.value = error instanceof Error ? error.message : 'Game analysis failed.'
@@ -681,7 +691,7 @@ onBeforeUnmount(() => { engine.destroy(); analyzer.destroy() })
                 <strong>{{ currentReview.san }}</strong>
                 <span class="centipawn-loss">{{ currentReview.centipawnLoss }} cp loss</span>
               </div>
-              <p class="best-move-note">Engine's top move: <strong>{{ currentReview.bestMove ?? 'No legal move' }}</strong></p>
+              <p class="best-move-note">Engine's top move: <strong>{{ currentReview.bestMoveSan ?? currentReview.bestMove ?? 'No legal move' }}</strong></p>
               <div class="evaluation-row">
                 <span>Position evaluation</span>
                 <strong>{{ evaluationText }}</strong>
