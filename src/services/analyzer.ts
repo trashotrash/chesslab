@@ -61,8 +61,11 @@ export class StockfishAnalyzer {
       worker.onerror = () => {
         const error = new Error('Stockfish analysis worker failed to load.')
         reject(error)
-        this.pending?.reject(error)
-        this.pending = null
+        if (this.pending) {
+          window.clearTimeout(this.pending.timeout)
+          this.pending.reject(error)
+          this.pending = null
+        }
       }
 
       worker.postMessage('uci')
@@ -81,8 +84,12 @@ export class StockfishAnalyzer {
     this.latestScore = null
     return new Promise((resolve, reject) => {
       const timeout = window.setTimeout(() => {
+        const pending = this.pending
         this.pending = null
-        reject(new Error('Position analysis timed out.'))
+        this.worker?.terminate()
+        this.worker = null
+        this.readyPromise = null
+        pending?.reject(new Error('Position analysis timed out.'))
       }, 15_000)
 
       this.pending = { resolve, reject, timeout }
