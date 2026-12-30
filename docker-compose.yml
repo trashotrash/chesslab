@@ -1,0 +1,7 @@
+services:
+  chesslab:
+    build: .
+    container_name: chesslab
+    ports:
+      - "8080:80"
+    restart: unless-stopped
