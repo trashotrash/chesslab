@@ -50,6 +50,10 @@ h1 { margin-bottom: 7px; font-family: Manrope, sans-serif; font-size: clamp(29px
 .eval-bar-white { position: absolute; right: 0; bottom: 0; left: 0; background: #f0f0e9; transition: height .25s ease; }
 .move-cell { display: flex; align-items: center; flex-wrap: wrap; gap: 4px; min-width: 0; }
 .move-quality { display: inline-flex; align-items: center; padding: 2px 5px; border-radius: 4px; font-size: 8px; line-height: 1.2; font-weight: 800; white-space: nowrap; }
+.quality-book { background: rgba(115, 166, 207, .16); color: #a9d2f3; }
+.quality-great { background: rgba(37, 173, 151, .2); color: #65d9c2; }
+.quality-tricky { background: rgba(154, 132, 210, .2); color: #c4b1f3; }
+.quality-miss { background: rgba(213, 91, 91, .16); color: #e6a09b; }
 .quality-brilliant { background: rgba(37, 173, 151, .2); color: #65d9c2; }
 .quality-best { background: rgba(157, 189, 111, .18); color: #c4e6a3; }
 .quality-excellent { background: rgba(115, 166, 207, .18); color: #8fc5ee; }
