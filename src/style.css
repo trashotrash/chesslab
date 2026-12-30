@@ -52,6 +52,7 @@ h1 { margin-bottom: 7px; font-family: Manrope, sans-serif; font-size: clamp(29px
 .player-rating { margin-left: auto; color: #7f8591; font-size: 9px; font-weight: 700; letter-spacing: 1px; }
 .material-advantage { display: flex; align-items: center; gap: 2px; margin-left: auto; color: #c4e6a3; font-size: 12px; font-weight: 700; font-variant-numeric: tabular-nums; white-space: nowrap; }
 .material-advantage strong { margin-left: 4px; }
+.material-advantage + .player-rating { margin-left: 0; }
 .captured-piece { color: #bfc5bd; font-family: 'DejaVu Sans', 'Segoe UI Symbol', serif; font-size: 15px; line-height: 1; }
 
 .board-frame { position: relative; width: 100%; max-width: 660px; margin: 0 auto; overflow: hidden; border-radius: 5px; background: #252a31; }
