@@ -173,7 +173,7 @@ h1 { margin-bottom: 7px; font-family: Manrope, sans-serif; font-size: clamp(29px
   .board-panel { padding: 12px; }
   .side-panel { display: grid; grid-template-columns: 1fr 1fr; }
   .status-card, .settings-card, .moves-card { padding: 15px; }
-  .moves-card { grid-column: 1 / -1; }
+  .moves-card, .analysis-card, .analyse-game-button { grid-column: 1 / -1; }
   .new-game-button, .panel-footnote { grid-column: 1 / -1; }
   .move-list { max-height: 160px; }
 }
@@ -182,6 +182,8 @@ h1 { margin-bottom: 7px; font-family: Manrope, sans-serif; font-size: clamp(29px
   .topbar-meta { font-size: 10px; }
   .workspace { width: calc(100% - 20px); padding-top: 27px; }
   .intro { align-items: flex-start; flex-direction: column; gap: 14px; margin-bottom: 20px; }
+  .mode-switch { width: 100%; flex-wrap: wrap; }
+  .mode-switch > span { flex-basis: 100%; padding: 3px 8px 5px; }
   h1 { font-size: 30px; }
   .local-tag { margin: 0; }
   .board-panel { padding: 9px; border-radius: 12px; }
