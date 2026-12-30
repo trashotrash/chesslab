@@ -50,10 +50,10 @@ h1 { margin-bottom: 7px; font-family: Manrope, sans-serif; font-size: clamp(29px
 .player-info strong { color: #e8e9e7; font-size: 12px; font-weight: 600; }
 .player-info span { color: #888e9a; font-size: 10px; }
 .player-rating { margin-left: auto; color: #7f8591; font-size: 9px; font-weight: 700; letter-spacing: 1px; }
-.material-advantage { display: flex; align-items: center; gap: 2px; margin-left: auto; color: #c4e6a3; font-size: 12px; font-weight: 700; font-variant-numeric: tabular-nums; white-space: nowrap; }
-.material-advantage strong { margin-left: 4px; }
+.material-advantage { display: flex; align-items: center; justify-content: flex-end; flex-wrap: wrap; gap: 2px; min-width: 0; max-width: 58%; margin-left: auto; color: #c4e6a3; font-size: 12px; font-weight: 700; font-variant-numeric: tabular-nums; }
+.material-advantage strong { flex: 0 0 auto; margin-left: 4px; white-space: nowrap; }
 .material-advantage + .player-rating { margin-left: 0; }
-.captured-piece { color: #bfc5bd; font-family: 'DejaVu Sans', 'Segoe UI Symbol', serif; font-size: 15px; line-height: 1; }
+.captured-piece { flex: 0 0 auto; color: #bfc5bd; font-family: 'DejaVu Sans', 'Segoe UI Symbol', serif; font-size: 15px; line-height: 1; }
 
 .board-frame { position: relative; width: 100%; max-width: 660px; margin: 0 auto; overflow: hidden; border-radius: 5px; background: #252a31; }
 .chessboard { display: grid; grid-template-columns: repeat(8, minmax(0, 1fr)); grid-template-rows: repeat(8, minmax(0, 1fr)); aspect-ratio: 1; width: 100%; }
