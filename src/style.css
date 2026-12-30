@@ -206,12 +206,13 @@ h1 { margin-bottom: 7px; font-family: Manrope, sans-serif; font-size: clamp(29px
   right: 3px;
   display: grid;
   place-items: center;
-  min-width: 29px;
-  height: 27px;
-  padding: 0 6px;
-  border: 2px solid rgba(255, 255, 255, .92);
-  border-radius: 8px;
-  box-shadow: 0 2px 8px rgba(0, 0, 0, .65), 0 0 0 2px rgba(18, 22, 18, .55);
+  width: 30px;
+  height: 30px;
+  padding: 0;
+  border: 1px solid rgba(255, 255, 255, .7);
+  border-radius: 50%;
+  box-shadow: 0 2px 8px rgba(0, 0, 0, .55), 0 0 0 1px rgba(18, 22, 18, .45);
+  color: #fff !important;
   font-family: ui-sans-serif, system-ui, sans-serif;
   font-size: 15px;
   font-weight: 950;
@@ -219,3 +220,16 @@ h1 { margin-bottom: 7px; font-family: Manrope, sans-serif; font-size: clamp(29px
   letter-spacing: -.5px;
   pointer-events: none;
 }
+
+/* Strong, colour-coded circular board badges; the symbol stays light for contrast. */
+.chessboard .board-square .move-annotation-float.quality-book { background: #397fb8; }
+.chessboard .board-square .move-annotation-float.quality-brilliant,
+.chessboard .board-square .move-annotation-float.quality-great { background: #168f7b; }
+.chessboard .board-square .move-annotation-float.quality-best { background: #719d3d; }
+.chessboard .board-square .move-annotation-float.quality-excellent { background: #397fb8; }
+.chessboard .board-square .move-annotation-float.quality-good { background: #687386; }
+.chessboard .board-square .move-annotation-float.quality-tricky { background: #8062b5; }
+.chessboard .board-square .move-annotation-float.quality-inaccuracy { background: #ad841b; }
+.chessboard .board-square .move-annotation-float.quality-mistake { background: #c56b27; }
+.chessboard .board-square .move-annotation-float.quality-blunder,
+.chessboard .board-square .move-annotation-float.quality-miss { background: #c94343; }
