@@ -23,6 +23,7 @@ const engineReady = ref(false)
 const engineThinking = ref(false)
 const engineError = ref('')
 const difficultyOptions = [600, 800, 1000, 1200, 1400, 1600, 1800, 2000, 2200, 2400]
+const promotionChoices = ['q', 'r', 'b', 'n'] as const
 
 const pieceSymbols: Record<string, string> = {
   wk: '♔', wq: '♕', wr: '♖', wb: '♗', wn: '♘', wp: '♙',
@@ -379,7 +380,7 @@ onBeforeUnmount(() => engine.destroy())
                 <p id="promotion-title">Promote your pawn</p>
                 <span class="promotion-subtitle">Choose the piece you want.</span>
                 <div class="promotion-choices">
-                  <button v-for="choice in (['q', 'r', 'b', 'n'] as const)" :key="choice" class="promotion-choice" :aria-label="`Promote to ${choice === 'q' ? 'queen' : choice === 'r' ? 'rook' : choice === 'b' ? 'bishop' : 'knight'}`" @click="completePromotion(choice)">
+                  <button v-for="choice in promotionChoices" :key="choice" class="promotion-choice" :aria-label="`Promote to ${choice === 'q' ? 'queen' : choice === 'r' ? 'rook' : choice === 'b' ? 'bishop' : 'knight'}`" @click="completePromotion(choice)">
                     {{ pieceSymbols[`w${choice}`] }}
                     <small>{{ choice === 'q' ? 'Queen' : choice === 'r' ? 'Rook' : choice === 'b' ? 'Bishop' : 'Knight' }}</small>
                   </button>
